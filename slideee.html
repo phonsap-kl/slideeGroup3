@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expression Processing Presentation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0c1222;
+            --bg-secondary: #151d30;
+            --fg: #e8edf5;
+            --muted: #6b7a99;
+            --accent: #ff9f1c;
+            --accent-secondary: #2ec4b6;
+            --card: #1a2540;
+            --border: #2d3a52;
+            --success: #00d68f;
+            --danger: #ff6b6b;
+            --purple: #a78bfa;
+            --code-bg: #0d1117;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'IBM Plex Sans Thai', sans-serif;
+            background: var(--bg);
+            color: var(--fg);
+            overflow: hidden;
+            min-height: 100vh;
+        }
+
+        .heading { font-family: 'Space Grotesk', sans-serif; letter-spacing: -0.02em; }
+
+        /* Background */
+        .bg-mesh {
+            position: fixed; inset: 0; z-index: -2;
+            background: 
+                radial-gradient(ellipse at 20% 20%, rgba(255, 159, 28, 0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(46, 196, 182, 0.06) 0%, transparent 50%);
+        }
+        .grid-pattern {
+            position: fixed; inset: 0; z-index: -1;
+            background-image: linear-gradient(rgba(45, 58, 82, 0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(45, 58, 82, 0.3) 1px, transparent 1px);
+            background-size: 50px 50px;
+            mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
+        }
+
+        /* Slide System */
+        .slide-container { width: 100vw; height: 100vh; position: relative; }
+        .slide {
+            position: absolute; inset: 0;
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            padding: 1.5rem;
+            opacity: 0; visibility: hidden; transform: scale(0.95);
+            transition: opacity 0.5s ease, transform 0.5s ease, visibility 0.5s;
+        }
+        .slide.active { opacity: 1; visibility: visible; transform: scale(1); }
+
+        @media (prefers-reduced-motion: reduce) {
+            .slide { transition: opacity 0.2s ease; transform: none !important; }
+        }
+
+        /* Navigation */
+        .nav-btn {
+            position: fixed; top: 50%; transform: translateY(-50%);
+            width: 48px; height: 48px; border-radius: 50%;
+            background: var(--card); border: 1px solid var(--border); color: var(--fg);
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            transition: all 0.3s ease; z-index: 50;
+        }
+        .nav-btn:hover { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+        .nav-prev { left: 1rem; }
+        .nav-next { right: 1rem; }
+
+        /* Dots */
+        .dots-container {
+            position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 6px; z-index: 50;
+            padding: 6px 12px; background: rgba(26, 37, 64, 0.9); backdrop-filter: blur(8px);
+            border-radius: 20px; border: 1px solid var(--border);
+        }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); border: none; cursor: pointer; transition: all 0.3s ease; }
+        .dot.active { background: var(--accent); transform: scale(1.3); }
+
+        /* Content Card */
+        .content-card {
+            background: rgba(26, 37, 64, 0.75); backdrop-filter: blur(16px);
+            border: 1px solid var(--border); border-radius: 20px;
+            padding: 2rem; max-width: 1100px; width: 100%; max-height: 88vh; overflow-y: auto;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+        }
+        .content-card::-webkit-scrollbar { width: 6px; }
+        .content-card::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+
+        /* Code Block */
+        .code-block {
+            background: var(--code-bg); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem;
+            font-family: 'Space Grotesk', monospace; font-size: 0.75rem; line-height: 1.5;
+            overflow-x: auto; position: relative; text-align: left;
+            box-shadow: inset 0 0 30px rgba(0,0,0,0.3);
+        }
+        .code-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 0.75rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border);
+        }
+        .code-title { font-family: 'IBM Plex Sans Thai', sans-serif; font-size: 0.85rem; color: var(--accent-secondary); font-weight: 600; }
+        
+        /* Syntax Highlighting */
+        .kw { color: #ff7b72; }
+        .fn { color: #d2a8ff; }
+        .str { color: #a5d6ff; }
+        .cmt { color: #8b949e; font-style: italic; }
+        .num { color: #79c0ff; }
+        .cls { color: #7ee787; }
+
+        /* UML / Diagram Styles */
+        .uml-card {
+            background: var(--bg-secondary); border: 2px solid var(--accent-secondary);
+            border-radius: 12px; overflow: hidden; font-family: 'Space Grotesk', monospace;
+            box-shadow: 0 0 20px rgba(0, 229, 191, 0.1);
+        }
+        .uml-header { background: var(--accent-secondary); color: var(--bg); padding: 0.75rem; text-align: center; font-weight: 700; }
+        .uml-section { padding: 1rem; border-bottom: 1px solid var(--border); }
+        .uml-item { margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--muted); }
+        .uml-item span { color: var(--fg); }
+        .uml-visibility { color: var(--accent); margin-right: 4px; }
+
+        /* Highlight Box */
+        .highlight-box {
+            background: linear-gradient(90deg, rgba(255, 159, 28, 0.1), transparent);
+            border-left: 4px solid var(--accent); padding: 1rem 1.25rem; border-radius: 0 8px 8px 0; margin: 1rem 0;
+        }
+
+        /* Notation Cards */
+        .notation-card {
+            background: var(--bg-secondary); border-radius: 12px; padding: 1rem;
+            border: 1px solid var(--border); transition: all 0.3s ease;
+        }
+
+        /* Stack Visual */
+        .stack-visual { display: flex; flex-direction: column-reverse; align-items: center; gap: 4px; min-height: 120px; }
+        .stack-base { width: 80px; height: 4px; background: var(--muted); border-radius: 2px; }
+        .stack-item {
+            background: var(--card); border: 1px solid var(--accent-secondary); color: var(--accent-secondary);
+            padding: 0.4rem 1rem; border-radius: 6px; font-family: 'Space Grotesk', monospace; font-weight: 600;
+            width: 80px; text-align: center;
+            animation: stackIn 0.3s ease;
+        }
+
+        /* Tokens */
+        .token { font-family: 'Space Grotesk', monospace; font-size: 0.9rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 4px; transition: all 0.2s; }
+        .token.operand { background: rgba(0, 229, 191, 0.1); color: var(--accent-secondary); border: 1px solid rgba(0, 229, 191, 0.2); }
+        .token.operator { background: rgba(255, 159, 28, 0.1); color: var(--accent); border: 1px solid rgba(255, 159, 28, 0.2); }
+        .token.current { transform: scale(1.15); box-shadow: 0 0 10px currentColor; }
+
+        .demo-btn {
+            background: var(--accent); color: #000; border: none;
+            padding: 0.5rem 1rem; border-radius: 6px; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.2s;
+        }
+        .demo-btn:hover { filter: brightness(1.1); }
+        .demo-btn.secondary { background: var(--bg-secondary); color: var(--fg); border: 1px solid var(--border); }
+
+        /* URL Box */
+        .url-box { display: inline-flex; align-items: center; gap: 0.5rem; background: rgba(0,0,0,0.3); padding: 0.5rem 1rem; border-radius: 20px; border: 1px solid var(--border); color: var(--accent-secondary); font-family: 'Space Grotesk', monospace; font-size: 0.8rem; }
+        
+        @keyframes stackIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <div class="bg-mesh"></div>
+    <div class="grid-pattern"></div>
+
+    <button class="nav-btn nav-prev" id="prevBtn" aria-label="Previous"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
+    <button class="nav-btn nav-next" id="nextBtn" aria-label="Next"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
+    <div class="dots-container" id="dotsContainer" role="tablist"></div>
+
+    <div class="slide-container" id="slideContainer">
+
+        <!-- Slide 1: Cover (Updated) -->
+        <section class="slide active" id="slide-0">
+            <div class="content-card text-center">
+                <div class="mb-4">
+                    <span class="text-xs font-bold tracking-widest uppercase" style="color: var(--accent-secondary);">Data Structure</span>
+                </div>
+                
+                <h1 class="heading text-4xl md:text-5xl font-bold mb-2" style="color: var(--fg);">Convertor and Calculator</h1>
+                <p class="text-lg mb-2" style="color: var(--muted);">การประมวลผลนิพจน์ทางคณิตศาสตร์</p>
+                
+                <div class="highlight-box text-center mb-8" style="background: linear-gradient(90deg, rgba(255, 159, 28, 0.1), transparent); border-left: none; border-bottom: 2px solid var(--accent); border-radius: 8px;">
+                    <p class="font-semibold text-lg" style="color: var(--fg);">Infix, Prefix, Postfix และ Stack</p>
+                </div>
+
+                <div class="flex justify-center items-center gap-4 mb-8 flex-wrap">
+                    <!-- Infix -->
+                    <div class="notation-card infix text-center px-6 py-3 w-32">
+                        <div class="font-mono text-xl mb-1" style="color: var(--success);">A + B</div>
+                        <div class="text-sm font-bold" style="color: var(--muted);">Infix</div>
+                    </div>
+                    
+                    <!-- Prefix -->
+                    <div class="notation-card prefix text-center px-6 py-3 w-32">
+                        <div class="font-mono text-xl mb-1" style="color: var(--accent);">+ A B</div>
+                        <div class="text-sm font-bold" style="color: var(--muted);">Prefix</div>
+                    </div>
+                    
+                    <!-- Postfix -->
+                    <div class="notation-card postfix text-center px-6 py-3 w-32">
+                        <div class="font-mono text-xl mb-1" style="color: var(--purple);">A B +</div>
+                        <div class="text-sm font-bold" style="color: var(--muted);">Postfix</div>
+                    </div>
+                </div>
+
+                <div class="mt-8 pt-6" style="border-top: 1px solid var(--border);">
+                    <p class="text-sm" style="color: var(--muted);">By: <span style="color: var(--fg);">Group 3</span></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 2: System Overview & Class Diagram -->
+        <section class="slide" id="slide-1">
+            <div class="content-card">
+                <h2 class="heading text-3xl font-bold mb-2" style="color: var(--accent);">System Overview</h2>
+                <p class="text-sm mb-6" style="color: var(--muted);">ภาพรวมระบบและ Class Diagram</p>
+
+                <div class="grid md:grid-cols-2 gap-6 items-start">
+                    <!-- Logic Flow -->
+                    <div class="flex flex-col items-center justify-center p-4 rounded-lg" style="background: var(--bg-secondary);">
+                         <div class="text-center mb-4"><span class="text-xs font-bold text-gray-500">INFLOW</span><br><code class="text-xl">( A + B ) * C</code></div>
+                         <svg width="20" height="40" viewBox="0 0 20 40"><path d="M10 0 V30 M0 20 L10 30 L20 20" stroke="var(--accent)" stroke-width="2" fill="none"/></svg>
+                         <div class="p-4 rounded-xl w-full text-center my-2" style="background: var(--card); border: 1px solid var(--accent-secondary);">
+                            <h3 class="font-bold" style="color: var(--accent-secondary);">CombinedCalculator</h3>
+                            <div class="text-xs mt-1 text-gray-400">Converter + Evaluator</div>
+                         </div>
+                         <svg width="20" height="40" viewBox="0 0 20 40"><path d="M10 0 V30 M0 20 L10 30 L20 20" stroke="var(--accent)" stroke-width="2" fill="none"/></svg>
+                         <div class="text-center mt-4"><span class="text-xs font-bold text-gray-500">OUTFLOW</span><br><code class="text-xl" style="color: var(--success);">Result: 45</code></div>
+                    </div>
+
+                    <!-- Class Diagram -->
+                    <div class="uml-card">
+                        <div class="uml-header">URL</div>
+                        <div class="uml-section">
+                            <div class="text-xs font-bold mb-2 uppercase text-gray-500">Fields</div>
+                            <div class="uml-item"><span class="uml-visibility">-</span>inputField : <span class="cls">JTextField</span></div>
+                            <div class="uml-item"><span class="uml-visibility">-</span>outputArea : <span class="cls">JTextArea</span></div>
+                            <div class="uml-item"><span class="uml-visibility">-</span>modeSelector : <span class="cls">JComboBox</span></div>
+                        </div>
+                        <div class="uml-section">
+                            <div class="text-xs font-bold mb-2 uppercase text-gray-500">Methods</div>
+                            <div class="uml-item"><span class="uml-visibility">+</span>infixToPostfix(s) : <span class="cls">String</span></div>
+                            <div class="uml-item"><span class="uml-visibility">+</span>infixToPrefix(s) : <span class="cls">String</span></div>
+                            <div class="uml-item"><span class="uml-visibility">+</span>evalPostfix(exp) : <span class="cls">double</span></div>
+                            <div class="uml-item"><span class="uml-visibility">+</span>evalPrefix(exp) : <span class="cls">double</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 3: Expression Basics -->
+        <section class="slide" id="slide-2">
+            <div class="content-card">
+                <h2 class="heading text-3xl font-bold mb-4" style="color: var(--accent);">Expression คืออะไร?</h2>
+                <p class="text-lg mb-6" style="color: var(--fg);">นิพจน์คือการนำ <strong style="color: var(--accent);">"ค่า"</strong> มากระทำกันด้วย <strong style="color: var(--accent);">"เครื่องหมาย"</strong></p>
+                <div class="grid md:grid-cols-2 gap-4 mb-4">
+                    <div class="notation-card" style="border-left: 4px solid var(--success);">
+                        <h3 class="font-bold mb-2" style="color: var(--success);">Operand (ตัวถูกดำเนินการ)</h3>
+                        <p style="color: var(--muted); font-size: 0.9rem;">ตัวเลขหรือตัวแปร (เช่น 10, 3.5, A, B)</p>
+                    </div>
+                    <div class="notation-card" style="border-left: 4px solid var(--danger);">
+                        <h3 class="font-bold mb-2" style="color: var(--danger);">Operator (ตัวดำเนินการ)</h3>
+                        <p style="color: var(--muted); font-size: 0.9rem;">สัญลักษณ์ (+, -, *, /, ^)</p>
+                    </div>
+                </div>
+                <div class="highlight-box">
+                    <p style="color: var(--fg);"><strong>Precedence (ลำดับความสำคัญ):</strong> <br>
+                    <code style="color: var(--accent);">^</code> (สูงสุด) &rarr; <code style="color: var(--accent);">* /</code> &rarr; <code style="color: var(--accent);">+ -</code> (ต่ำสุด)</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 4: Types of Expression -->
+        <section class="slide" id="slide-3">
+            <div class="content-card">
+                <h2 class="heading text-3xl font-bold mb-6" style="color: var(--accent);">ประเภทของนิพจน์</h2>
+                <div class="space-y-4">
+                    <div class="notation-card infix"><div class="flex justify-between items-center"><div><h3 class="font-bold text-lg" style="color: var(--success);">Infix</h3><p class="text-sm" style="color: var(--muted);">Operator อยู่กลาง (มนุษย์ใช้)</p></div><code class="text-xl font-mono" style="color: var(--fg);">A + B</code></div></div>
+                    <div class="notation-card prefix"><div class="flex justify-between items-center"><div><h3 class="font-bold text-lg" style="color: var(--accent);">Prefix</h3><p class="text-sm" style="color: var(--muted);">Operator อยู่หน้า (Polish)</p></div><code class="text-xl font-mono" style="color: var(--fg);">+ A B</code></div></div>
+                    <div class="notation-card postfix"><div class="flex justify-between items-center"><div><h3 class="font-bold text-lg" style="color: var(--purple);">Postfix</h3><p class="text-sm" style="color: var(--muted);">Operator อยู่หลัง (RPN)</p></div><code class="text-xl font-mono" style="color: var(--fg);">A B +</code></div></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 5: Infix Problem -->
+        <section class="slide" id="slide-4">
+            <div class="content-card">
+                <h2 class="heading text-3xl font-bold mb-4" style="color: var(--accent);">Infix: ปัญหาความกำกวม</h2>
+                <p class="mb-6" style="color: var(--muted);">ตัวอย่าง: <code class="font-mono text-lg px-2 py-1 rounded" style="background: var(--bg-secondary); color: var(--accent);">2 + 3 * 4</code></p>
+                <div class="grid md:grid-cols-2 gap-4 mb-6">
+                    <div class="p-4 rounded-lg text-center" style="background: var(--card); border: 1px solid var(--danger);"><p class="mb-2 text-sm" style="color: var(--muted);">มนุษย์อาจสับสน</p><code class="font-mono text-lg">(2+3)*4 = <span style="color: var(--danger);">20</span></code></div>
+                    <div class="p-4 rounded-lg text-center" style="background: rgba(0, 214, 143, 0.05); border: 1px solid var(--success);"><p class="mb-2 text-sm" style="color: var(--muted);">ต้องใช้กฎ Precedence</p><code class="font-mono text-lg">2+(3*4) = <span style="color: var(--success);">14</span></code></div>
+                </div>
+                <div class="highlight-box">
+                    <p style="color: var(--fg);"><strong>Problem:</strong> คอมพิวเตอร์ต้องสแกนทั้งหมดก่อนเริ่มคำนวณ และต้องใช้วงเล็บจำนวนมากเพื่อบังคับลำดับ</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 6: Solution Prefix/Postfix -->
+        <section class="slide" id="slide-5">
+            <div class="content-card">
+                <h2 class="heading text-3xl font-bold mb-4" style="color: var(--accent);">Prefix & Postfix: แก้ปัญหาความกำกวม</h2>
+                <div class="highlight-box mb-6"><p class="font-semibold" style="color: var(--success);">ข้อดี: ไม่ต้องใช้วงเล็บ, ไม่ต้องจำ Precedence, อ่านแล้วประมวลผลได้ทันที</p></div>
+                <div class="grid md:grid-cols-2 gap-4">
+                    <div class="notation-card prefix text-center"><h3 class="font-bold mb-2" style="color: var(--accent);">Prefix</h3><code class="text-lg font-mono">+ A B</code><p class="mt-2 text-sm" style="color: var(--accent-secondary);">อ่าน ขวา → ซ้าย</p></div>
+                    <div class="notation-card postfix text-center"><h3 class="font-bold mb-2" style="color: var(--purple);">Postfix</h3><code class="text-lg font-mono">A B +</code><p class="mt-2 text-sm" style="color: var(--accent-secondary);">อ่าน ซ้าย → ขวา</p></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 7: Stack Intro -->
+        <section class="slide" id="slide-6">
+            <div class="content-card">
+                <h2 class="heading text-3xl font-bold mb-4" style="color: var(--accent);">Stack: เครื่องมือหลัก</h2>
+                <div class="grid md:grid-cols-2 gap-6 items-center">
+                    <div>
+                        <p style="color: var(--muted); margin-bottom: 1rem;">โครงสร้างข้อมูลแบบ LIFO (Last In, First Out)</p>
+                        <div class="code-block" style="font-size: 0.75rem;">
+                            <div class="code-header"><span class="code-title">Java Stack API</span></div>
+                            <pre><code><span class="cls">Stack</span>&lt;<span class="cls">Character</span>&gt; st = <span class="kw">new</span> <span class="cls">Stack</span>&lt;&gt;();
+
+st.<span class="fn">push</span>(item);  <span class="cmt">// ใส่ข้อมูลบนสุด</span>
+st.<span class="fn">pop</span>();       <span class="cmt">// ดึงข้อมูลบนสุดออก</span>
+st.<span class="fn">peek</span>();      <span class="cmt">// ดูข้อมูลบนสุด</span></code></pre>
+                        </div>
+                    </div>
+                    <div class="flex flex-col items-center justify-center">
+                        <div class="stack-visual" id="stackDemo"><div class="stack-base"></div></div>
+                        <div class="flex gap-2 mt-4">
+                            <button class="demo-btn" onclick="stackPush()">Push</button>
+                            <button class="demo-btn secondary" onclick="stackPop()">Pop</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 8: Infix to Prefix Code -->
+        <section class="slide" id="slide-7">
+            <div class="content-card">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-4xl font-bold heading" style="color: var(--muted);">01</span>
+                    <div>
+                        <h2 class="heading text-2xl font-bold" style="color: var(--accent);">Infix to Prefix</h2>
+                        <p class="text-xs" style="color: var(--muted);">แปลง: A+B &rarr; +AB (Reverse Logic)</p>
+                    </div>
+                </div>
+                
+                <div class="grid md:grid-cols-5 gap-4">
+                    <div class="md:col-span-3">
+                        <div class="code-block">
+                             <pre><code><span class="kw">public</span> <span class="cls">String</span> <span class="fn">infixToPrefix</span>(<span class="cls">String</span> s) {
+    <span class="cls">Stack</span>&lt;<span class="cls">Character</span>&gt; st = <span class="kw">new</span> <span class="cls">Stack</span>&lt;&gt;();
+    <span class="cls">StringBuilder</span> res = <span class="kw">new</span> <span class="cls">StringBuilder</span>();
+    
+    <span class="cmt">// 1. Scan RIGHT to LEFT</span>
+    <span class="kw">for</span> (<span class="kw">int</span> i = s.length() - 1; i >= 0; i--) {
+        <span class="kw">char</span> c = s.charAt(i);
+        <span class="kw">if</span> (isOperand(c)) res.append(c);
+        <span class="kw">else if</span> (c == <span class="str">')'</span>) st.push(c); <span class="cmt">// Swap paren</span>
+        <span class="kw">else if</span> (c == <span class="str">'('</span>) {
+            <span class="kw">while</span> (st.peek() != <span class="str">')'</span>) res.append(st.pop());
+            st.pop();
+        } 
+        <span class="kw">else</span> {
+            <span class="cmt">// Key: Use > (not >=)</span>
+            <span class="kw">while</span> (!st.isEmpty() && <span class="fn">prec</span>(st.peek()) > <span class="fn">prec</span>(c)) 
+                res.append(st.pop());
+            st.push(c);
+        }
+    }
+    <span class="kw">while</span>(!st.isEmpty()) res.append(st.pop());
+    <span class="cmt">// 2. Reverse result</span>
+    <span class="kw">return</span> res.reverse().toString();
+}</code></pre>
+                        </div>
+                    </div>
+                    <div class="md:col-span-2 flex flex-col gap-3">
+                        <div class="p-3 rounded-lg text-xs" style="background: var(--bg-secondary); border-left: 3px solid var(--purple);">
+                            <h4 class="font-bold mb-1 text-sm">Algorithm Steps</h4>
+                            <ol class="list-decimal list-inside" style="color: var(--muted);">
+                                <li>อ่าน String ย้อนกลับ (Right &rarr; Left)</li>
+                                <li>สลับวงเล็บ <code>(</code> &harr; <code>)</code></li>
+                                <li>ใช้ Logic คล้าย Postfix แต่เช็ค <code>></code></li>
+                                <li>กลับผลลัพธ์อีกครั้งตอน Return</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 9: Infix to Prefix Demo -->
+        <section class="slide" id="slide-8">
+            <div class="content-card">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-4xl font-bold heading" style="color: var(--muted);">01</span>
+                    <h2 class="heading text-2xl font-bold" style="color: var(--accent);">Prefix Demo</h2>
+                </div>
+                <p class="text-sm mb-3" style="color: var(--muted);">Input: <code style="color: var(--accent);">A + B * C</code> &rarr; Output: <code style="color: var(--success);">+ A * B C</code></p>
+                
+                <div class="flex gap-2 mb-3"><button class="demo-btn" id="preConvBtn" onclick="preConvNext()">Next</button><button class="demo-btn secondary" onclick="preConvReset()">Reset</button></div>
+                <div id="preConvTable" class="space-y-1"></div>
+            </div>
+        </section>
+
+        <!-- Slide 10: Infix to Postfix Code -->
+        <section class="slide" id="slide-9">
+            <div class="content-card">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-4xl font-bold heading" style="color: var(--muted);">02</span>
+                    <div>
+                        <h2 class="heading text-2xl font-bold" style="color: var(--accent);">Infix to Postfix</h2>
+                        <p class="text-xs" style="color: var(--muted);">แปลง: A+B &rarr; AB+ (Standard)</p>
+                    </div>
+                </div>
+                
+                <div class="grid md:grid-cols-5 gap-4">
+                    <div class="md:col-span-3">
+                        <div class="code-block">
+                             <pre><code><span class="kw">public</span> <span class="cls">String</span> <span class="fn">infixToPostfix</span>(<span class="cls">String</span> infix) {
+    <span class="cls">Stack</span>&lt;<span class="cls">Character</span>&gt; stack = <span class="kw">new</span> <span class="cls">Stack</span>&lt;&gt;();
+    <span class="cls">StringBuilder</span> res = <span class="kw">new</span> <span class="cls">StringBuilder</span>();
+
+    <span class="kw">for</span> (<span class="kw">char</span> c : infix.toCharArray()) {
+        <span class="kw">if</span> (isOperand(c)) res.append(c);
+        <span class="kw">else if</span> (c == <span class="str">'('</span>) stack.push(c);
+        <span class="kw">else if</span> (c == <span class="str">')'</span>) {
+            <span class="kw">while</span> (stack.peek() != <span class="str">'('</span>) res.append(stack.pop());
+            stack.pop();
+        } 
+        <span class="kw">else</span> {
+            <span class="cmt">// Key: Use >= for Postfix</span>
+            <span class="kw">while</span> (!stack.isEmpty() && <span class="fn">prec</span>(stack.peek()) >= <span class="fn">prec</span>(c)) 
+                res.append(stack.pop());
+            stack.push(c);
+        }
+    }
+    <span class="kw">while</span> (!stack.isEmpty()) res.append(stack.pop());
+    <span class="kw">return</span> res.toString();
+}</code></pre>
+                        </div>
+                    </div>
+                    <div class="md:col-span-2 flex flex-col gap-3">
+                        <div class="p-3 rounded-lg text-xs" style="background: var(--bg-secondary); border-left: 3px solid var(--accent-secondary);">
+                            <h4 class="font-bold mb-1 text-sm">Standard Logic</h4>
+                            <p style="color: var(--muted);">อ่านจากซ้ายไปขวา ใช้เงื่อนไข <code>>=</code> เพื่อดึง Operator ที่มี priority สูกว่าหรือเท่ากันออกมาก่อน</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 11: Infix to Postfix Demo -->
+        <section class="slide" id="slide-10">
+            <div class="content-card">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-4xl font-bold heading" style="color: var(--muted);">02</span>
+                    <h2 class="heading text-2xl font-bold" style="color: var(--accent);">Postfix Demo</h2>
+                </div>
+                <p class="text-sm mb-3" style="color: var(--muted);">Input: <code style="color: var(--accent);">A + B * C</code> &rarr; Output: <code style="color: var(--success);">A B C * +</code></p>
+                
+                <div class="flex gap-2 mb-3"><button class="demo-btn" id="postConvBtn" onclick="postConvNext()">Next</button><button class="demo-btn secondary" onclick="postConvReset()">Reset</button></div>
+                <div id="postConvTable" class="space-y-1"></div>
+            </div>
+        </section>
+
+        <!-- Slide 12: Prefix Calculator Code -->
+        <section class="slide" id="slide-11">
+            <div class="content-card">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-4xl font-bold heading" style="color: var(--muted);">03</span>
+                    <div>
+                        <h2 class="heading text-2xl font-bold" style="color: var(--accent);">Prefix Calculator</h2>
+                        <p class="text-xs" style="color: var(--muted);">Evaluation: +AB &rarr; Result</p>
+                    </div>
+                </div>
+                
+                <div class="grid md:grid-cols-5 gap-4">
+                    <div class="md:col-span-3">
+                        <div class="code-block">
+                            <pre><code><span class="kw">public</span> <span class="kw">double</span> <span class="fn">evalPrefix</span>(<span class="cls">String</span> exp) {
+    <span class="cls">Stack</span>&lt;<span class="cls">Double</span>&gt; st = <span class="kw">new</span> <span class="cls">Stack</span>&lt;&gt;();
+    <span class="cls">String</span>[] tokens = exp.split(<span class="str">"\\s+"</span>);
+    
+    <span class="cmt">// Scan RIGHT to LEFT</span>
+    <span class="kw">for</span> (<span class="kw">int</span> i = tokens.length - 1; i >= 0; i--) {
+        <span class="cls">String</span> t = tokens[i];
+        <span class="kw">if</span> (isDigit(t)) st.push(<span class="fn">parse</span>(t));
+        <span class="kw">else</span> {
+            <span class="cmt">// Order: A then B</span>
+            <span class="kw">double</span> a = st.pop();
+            <span class="kw">double</span> b = st.pop();
+            st.push(<span class="fn">apply</span>(a, t, b));
+        }
+    }
+    <span class="kw">return</span> st.pop();
+}</code></pre>
+                        </div>
+                    </div>
+                    <div class="md:col-span-2 flex flex-col gap-3">
+                        <div class="p-3 rounded-lg text-xs" style="background: var(--bg-secondary); border-left: 3px solid var(--success);">
+                            <h4 class="font-bold mb-1 text-sm">Pop Order Insight</h4>
+                            <p style="color: var(--fg);">เนื่องจากอ่านจากขวาไปซ้าย ตัวแรกที่เจอจะถูก Push ก่อน<br>เมื่อ Pop ออกมา ตัวแรกคือ <strong>Operand ซ้าย (A)</strong></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 13: Prefix Calculator Demo -->
+        <section class="slide" id="slide-12">
+            <div class="content-card">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-4xl font-bold heading" style="color: var(--muted);">03</span>
+                    <h2 class="heading text-2xl font-bold" style="color: var(--accent);">Prefix Eval Demo</h2>
+                </div>
+                <p class="text-sm mb-3" style="color: var(--muted);">Input: <code style="color: var(--accent);">* + 2 3 4</code> (Result should be 20)</p>
+                <div class="grid md:grid-cols-2 gap-4">
+                    <div class="flex flex-col items-center">
+                        <div class="flex gap-1 mb-3" id="preCalcTokens"><span class="token operator" data-idx="0">*</span><span class="token operator" data-idx="1">+</span><span class="token operand" data-idx="2">2</span><span class="token operand" data-idx="3">3</span><span class="token operand" data-idx="4">4</span></div>
+                        <div class="stack-visual" id="preCalcStack"><div class="stack-base"></div></div>
+                        <p class="text-center mt-2 text-sm font-bold" id="preCalcMsg" style="color: var(--accent-secondary);">Scan Right &rarr; Left</p>
+                    </div>
+                    <div class="flex flex-col gap-2 justify-end">
+                        <div class="flex gap-2">
+                            <button class="demo-btn" id="preCalcBtn" onclick="preCalcNext()">Next</button>
+                            <button class="demo-btn secondary" onclick="preCalcReset()">Reset</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 14: Postfix Calculator Code -->
+        <section class="slide" id="slide-13">
+            <div class="content-card">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-4xl font-bold heading" style="color: var(--muted);">04</span>
+                    <div>
+                        <h2 class="heading text-2xl font-bold" style="color: var(--accent);">Postfix Calculator</h2>
+                        <p class="text-xs" style="color: var(--muted);">Evaluation: AB+ &rarr; Result</p>
+                    </div>
+                </div>
+                
+                <div class="grid md:grid-cols-5 gap-4">
+                    <div class="md:col-span-3">
+                        <div class="code-block">
+                            <pre><code><span class="kw">public</span> <span class="kw">double</span> <span class="fn">evalPostfix</span>(<span class="cls">String</span> exp) {
+    <span class="cls">Stack</span>&lt;<span class="cls">Double</span>&gt; st = <span class="kw">new</span> <span class="cls">Stack</span>&lt;&gt;();
+    <span class="cls">Scanner</span> sc = <span class="kw">new</span> <span class="cls">Scanner</span>(exp);
+    
+    <span class="kw">while</span> (sc.hasNext()) {
+        <span class="kw">if</span> (sc.hasNextDouble()) st.push(sc.nextDouble());
+        <span class="kw">else</span> {
+            <span class="cmt">// Order: B then A</span>
+            <span class="kw">double</span> b = st.pop();
+            <span class="kw">double</span> a = st.pop();
+            st.push(<span class="fn">apply</span>(a, sc.next(), b));
+        }
+    }
+    <span class="kw">return</span> st.pop();
+}</code></pre>
+                        </div>
+                    </div>
+                    <div class="md:col-span-2 flex flex-col gap-3">
+                        <div class="p-3 rounded-lg text-xs" style="background: rgba(255, 107, 107, 0.05); border: 1px solid var(--danger);">
+                            <h4 class="font-bold mb-1 text-sm" style="color: var(--danger);">Critical Warning</h4>
+                            <p style="color: var(--fg);">Pop ครั้งแรกได้ <strong>B (Operand ขวา)</strong><br>Pop ครั้งที่สองได้ <strong>A (Operand ซ้าย)</strong><br>ต้องคำนวณ <code>A op B</code></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 15: Postfix Calculator Demo -->
+        <section class="slide" id="slide-14">
+            <div class="content-card">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-4xl font-bold heading" style="color: var(--muted);">04</span>
+                    <h2 class="heading text-2xl font-bold" style="color: var(--accent);">Postfix Eval Demo</h2>
+                </div>
+                <p class="text-sm mb-3" style="color: var(--muted);">Input: <code style="color: var(--accent);">2 3 + 4 *</code> (Result should be 20)</p>
+                <div class="grid md:grid-cols-2 gap-4">
+                    <div class="flex flex-col items-center">
+                        <div class="flex gap-1 mb-3" id="postCalcTokens"><span class="token operand" data-idx="0">2</span><span class="token operand" data-idx="1">3</span><span class="token operator" data-idx="2">+</span><span class="token operand" data-idx="3">4</span><span class="token operator" data-idx="4">*</span></div>
+                        <div class="stack-visual" id="postCalcStack"><div class="stack-base"></div></div>
+                        <p class="text-center mt-2 text-sm font-bold" id="postCalcMsg" style="color: var(--accent-secondary);">Scan Left &rarr; Right</p>
+                    </div>
+                    <div class="flex flex-col gap-2 justify-end">
+                        <div class="flex gap-2">
+                            <button class="demo-btn" id="postCalcBtn" onclick="postCalcNext()">Next</button>
+                            <button class="demo-btn secondary" onclick="postCalcReset()">Reset</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Slide 16: Summary (Detailed Thai) -->
+        <section class="slide" id="slide-15">
+            <div class="content-card text-left">
+                <h2 class="heading text-3xl font-bold mb-6 text-center" style="color: var(--accent);">สรุป: หลักการและเทคนิคสำคัญ</h2>
+                
+                <div class="grid md:grid-cols-2 gap-4">
+                    <!-- 1. Infix to Postfix -->
+                    <div class="p-4 rounded-lg" style="background: linear-gradient(135deg, rgba(0, 214, 143, 0.05), transparent); border: 1px solid var(--success);">
+                        <h3 class="font-bold text-lg mb-2" style="color: var(--success);">1. Infix to Postfix</h3>
+                        <ul class="text-sm space-y-2" style="color: var(--muted);">
+                            <li><strong style="color: var(--fg);">ทิศทาง:</strong> อ่านจาก <strong>ซ้ายไปขวา</strong></li>
+                            <li><strong style="color: var(--fg);">Logic:</strong> หาก Top Stack มีความสำคัญ <strong>มากกว่าหรือเท่ากับ (>=)</strong> ตัวปัจจุบัน ให้ Pop ออกมาก่อน</li>
+                        </ul>
+                    </div>
+
+                    <!-- 2. Infix to Prefix -->
+                    <div class="p-4 rounded-lg" style="background: linear-gradient(135deg, rgba(167, 139, 250, 0.05), transparent); border: 1px solid var(--purple);">
+                        <h3 class="font-bold text-lg mb-2" style="color: var(--purple);">2. Infix to Prefix</h3>
+                        <ul class="text-sm space-y-2" style="color: var(--muted);">
+                            <li><strong style="color: var(--fg);">ทิศทาง:</strong> อ่านจาก <strong>ขวาไปซ้าย</strong> และต้อง <strong>กลับผลลัพธ์</strong> ตอนท้าย</li>
+                            <li><strong style="color: var(--fg);">Logic:</strong> หาก Top Stack มีความสำคัญ <strong>มากกว่า (>)</strong> ตัวปัจจุบัน จึงจะ Pop</li>
+                        </ul>
+                    </div>
+
+                    <!-- 3. Postfix Calculator -->
+                    <div class="p-4 rounded-lg" style="background: linear-gradient(135deg, rgba(46, 196, 182, 0.05), transparent); border: 1px solid var(--accent-secondary);">
+                        <h3 class="font-bold text-lg mb-2" style="color: var(--accent-secondary);">3. Postfix Calculator</h3>
+                        <ul class="text-sm space-y-2" style="color: var(--muted);">
+                            <li><strong style="color: var(--fg);">ทิศทาง:</strong> อ่านจาก <strong>ซ้ายไปขวา</strong></li>
+                            <li><strong style="color: var(--fg);">Pop Order:</strong> Pop ครั้งแรกได้ <strong style="color: var(--danger);">Operand ขวา (b)</strong>, Pop ครั้งที่สองได้ Operand ซ้าย (a)</li>
+                        </ul>
+                    </div>
+
+                    <!-- 4. Prefix Calculator -->
+                    <div class="p-4 rounded-lg" style="background: linear-gradient(135deg, rgba(255, 159, 28, 0.05), transparent); border: 1px solid var(--accent);">
+                        <h3 class="font-bold text-lg mb-2" style="color: var(--accent);">4. Prefix Calculator</h3>
+                        <ul class="text-sm space-y-2" style="color: var(--muted);">
+                            <li><strong style="color: var(--fg);">ทิศทาง:</strong> อ่านจาก <strong>ขวาไปซ้าย</strong></li>
+                            <li><strong style="color: var(--fg);">Pop Order:</strong> Pop ครั้งแรกได้ <strong style="color: var(--success);">Operand ซ้าย (a)</strong>, Pop ครั้งที่สองได้ Operand ขวา (b)</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="mt-6 p-4 rounded-lg text-center" style="background: var(--bg-secondary); border-top: 2px solid var(--border);">
+                    <p class="font-semibold" style="color: var(--fg);">เคล็ดลับสำคัญ: Stack เป็นเพียงที่พักชั่วคราว</p>
+                    <p class="text-sm mt-1" style="color: var(--muted);">การเข้าใจลำดับการ Push/Pop และทิศทางการอ่าน String คือกุญแจสู่ความเข้าใจอัลกอริทึมเหล่านี้</p>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        // State
+        let currentSlide = 0;
+        const totalSlides = 16;
+        
+        // Counters
+        let preCalcIdx = -1;
+        let postCalcIdx = -1;
+        let preConvIdx = -1;
+        let postConvIdx = -1;
+
+        // Data
+        const preCalcSteps = [
+            { idx: 4, val: '4', act: 'Push 4', stack: ['4'] },
+            { idx: 3, val: '3', act: 'Push 3', stack: ['4', '3'] },
+            { idx: 2, val: '2', act: 'Push 2', stack: ['4', '3', '2'] },
+            { idx: 1, val: '+', act: 'Pop 2, 3 → Push 5', stack: ['4', '5'] },
+            { idx: 0, val: '*', act: 'Pop 5, 4 → Push 20', stack: ['20'] }
+        ];
+
+        const postCalcSteps = [
+            { idx: 0, val: '2', act: 'Push 2', stack: ['2'] },
+            { idx: 1, val: '3', act: 'Push 3', stack: ['2', '3'] },
+            { idx: 2, val: '+', act: 'Pop 3, 2 → Push 5', stack: ['5'] },
+            { idx: 3, val: '4', act: 'Push 4', stack: ['5', '4'] },
+            { idx: 4, val: '*', act: 'Pop 4, 5 → Push 20', stack: ['20'] }
+        ];
+
+        const preConvSteps = [
+            { t: 'C', act: 'Output C', s: '', o: 'C' },
+            { t: '*', act: 'Stack Empty → Push *', s: '*', o: 'C' },
+            { t: 'B', act: 'Output B', s: '*', o: 'C B' },
+            { t: '+', act: '* > + → Pop *', s: '', o: 'C B *' },
+            { t: '+', act: 'Push +', s: '+', o: 'C B *' },
+            { t: 'A', act: 'Output A', s: '+', o: 'C B * A' },
+            { t: 'END', act: 'Pop All', s: '', o: 'C B * A +' },
+            { t: 'REV', act: 'Reverse Result', s: '', o: '+ A * B C' }
+        ];
+
+        const postConvSteps = [
+            { t: 'A', act: 'Output A', s: '', o: 'A' },
+            { t: '+', act: 'Stack Empty → Push +', s: '+', o: 'A' },
+            { t: 'B', act: 'Output B', s: '+', o: 'A B' },
+            { t: '*', act: '* > + → Push *', s: '+ *', o: 'A B' },
+            { t: 'C', act: 'Output C', s: '+ *', o: 'A B C' },
+            { t: 'END', act: 'Pop All', s: '', o: 'A B C * +' }
+        ];
+
+        // Init
+        function init() {
+            const dotsContainer = document.getElementById('dotsContainer');
+            for (let i = 0; i < totalSlides; i++) {
+                const dot = document.createElement('button');
+                dot.className = 'dot' + (i === 0 ? ' active' : '');
+                dot.addEventListener('click', () => goToSlide(i));
+                dotsContainer.appendChild(dot);
+            }
+            updateUI();
+        }
+
+        // Nav
+        function goToSlide(n) {
+            const slides = document.querySelectorAll('.slide');
+            slides[currentSlide].classList.remove('active');
+            currentSlide = (n + totalSlides) % totalSlides;
+            slides[currentSlide].classList.add('active');
+            updateUI();
+            resetLocalDemos();
+        }
+
+        function updateUI() {
+            document.getElementById('progressFill').style.width = `${((currentSlide + 1) / totalSlides) * 100}%`;
+            document.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('active', i === currentSlide));
+        }
+
+        function resetLocalDemos() {
+            // Reset stack demo on slide 6
+            if(currentSlide === 6) { stackClear(); }
+            // Reset conv demos
+            if(currentSlide === 8) preConvReset();
+            if(currentSlide === 10) postConvReset();
+            // Reset calc demos
+            if(currentSlide === 12) preCalcReset();
+            if(currentSlide === 14) postCalcReset();
+        }
+
+        document.getElementById('prevBtn').addEventListener('click', () => goToSlide(currentSlide - 1));
+        document.getElementById('nextBtn').addEventListener('click', () => goToSlide(currentSlide + 1));
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight') goToSlide(currentSlide + 1);
+            if (e.key === 'ArrowLeft') goToSlide(currentSlide - 1);
+        });
+
+        // Stack Demo (Slide 6)
+        let stackCounter = 0;
+        function stackPush() {
+            const container = document.getElementById('stackDemo');
+            const base = container.querySelector('.stack-base');
+            stackCounter++;
+            const item = document.createElement('div');
+            item.className = 'stack-item';
+            item.textContent = stackCounter;
+            container.insertBefore(item, base);
+        }
+        function stackPop() {
+            const items = document.querySelectorAll('#stackDemo .stack-item');
+            if (items.length === 0) return;
+            items[items.length - 1].remove();
+            stackCounter--;
+        }
+        function stackClear() { document.querySelectorAll('#stackDemo .stack-item').forEach(i => i.remove()); stackCounter = 0; }
+
+        // Helpers
+        function drawStack(id, data) {
+            const el = document.getElementById(id);
+            let html = '<div class="stack-base"></div>';
+            data.forEach(item => { html += `<div class="stack-item">${item}</div>`; });
+            el.innerHTML = html;
+        }
+        function highlightTokens(containerId, idx) {
+            document.querySelectorAll(`#${containerId} .token`).forEach((t, i) => t.classList.toggle('current', i === idx));
+        }
+
+        // Logic for each demo
+        function preCalcNext() {
+            preCalcIdx++;
+            if (preCalcIdx >= preCalcSteps.length) { document.getElementById('preCalcMsg').innerHTML = '<span style="color:var(--success)">Result: 20</span>'; document.getElementById('preCalcBtn').disabled = true; return; }
+            const step = preCalcSteps[preCalcIdx];
+            highlightTokens('preCalcTokens', step.idx);
+            drawStack('preCalcStack', step.stack);
+            document.getElementById('preCalcMsg').textContent = step.act;
+        }
+        function preCalcReset() { preCalcIdx = -1; drawStack('preCalcStack', []); highlightTokens('preCalcTokens', -1); document.getElementById('preCalcMsg').textContent = 'Scan Right → Left'; document.getElementById('preCalcBtn').disabled = false; }
+
+        function postCalcNext() {
+            postCalcIdx++;
+            if (postCalcIdx >= postCalcSteps.length) { document.getElementById('postCalcMsg').innerHTML = '<span style="color:var(--success)">Result: 20</span>'; document.getElementById('postCalcBtn').disabled = true; return; }
+            const step = postCalcSteps[postCalcIdx];
+            highlightTokens('postCalcTokens', step.idx);
+            drawStack('postCalcStack', step.stack);
+            document.getElementById('postCalcMsg').textContent = step.act;
+        }
+        function postCalcReset() { postCalcIdx = -1; drawStack('postCalcStack', []); highlightTokens('postCalcTokens', -1); document.getElementById('postCalcMsg').textContent = 'Scan Left → Right'; document.getElementById('postCalcBtn').disabled = false; }
+
+        function preConvNext() {
+            preConvIdx++;
+            if (preConvIdx >= preConvSteps.length) return;
+            const step = preConvSteps[preConvIdx];
+            const tbl = document.getElementById('preConvTable');
+            const type = step.t === 'END' || step.t === 'REV' ? 'operator' : (step.t === '*' || step.t === '+' ? 'operator' : 'operand');
+            tbl.innerHTML += `<div class="grid grid-cols-4 gap-2 text-xs p-2 rounded bg-gray-900 bg-opacity-40 mb-1"><span class="token ${type} w-8 text-center">${step.t}</span><span class="text-gray-400">${step.act}</span><span class="text-green-400 font-mono">${step.s || '()'}</span><span class="text-purple-400 font-mono">${step.o}</span></div>`;
+        }
+        function preConvReset() { preConvIdx = -1; document.getElementById('preConvTable').innerHTML = ''; document.getElementById('preConvBtn').disabled = false; }
+
+        function postConvNext() {
+            postConvIdx++;
+            if (postConvIdx >= postConvSteps.length) return;
+            const step = postConvSteps[postConvIdx];
+            const tbl = document.getElementById('postConvTable');
+            const type = step.t === 'END' ? 'operator' : (step.t === '*' || step.t === '+' ? 'operator' : 'operand');
+            tbl.innerHTML += `<div class="grid grid-cols-4 gap-2 text-xs p-2 rounded bg-gray-900 bg-opacity-40 mb-1"><span class="token ${type} w-8 text-center">${step.t}</span><span class="text-gray-400">${step.act}</span><span class="text-green-400 font-mono">${step.s || '()'}</span><span class="text-purple-400 font-mono">${step.o}</span></div>`;
+        }
+        function postConvReset() { postConvIdx = -1; document.getElementById('postConvTable').innerHTML = ''; document.getElementById('postConvBtn').disabled = false; }
+
+        init();
+    </script>
+</body>
+</html>
